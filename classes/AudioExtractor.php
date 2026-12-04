@@ -165,7 +165,7 @@ curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieFile);
                 
                 if ($imgElements->length > 0) {
                     $img = $imgElements->item(0);
-                    $title = trim($img->getAttribute('alt'));
+                    $title = $this->normalizeTitle(trim($img->getAttribute('alt')));
                     
                     // Récupérer l'URL de l'image depuis src
                     $imageSrc = $img->getAttribute('src');
@@ -243,7 +243,15 @@ curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieFile);
                 continue;
             }
         }
-        
+
+        // Aucun élément audio-card trouvé : nouveau format audio.com,
+        // les données ne sont plus dans le DOM visible mais dans le store JS embarqué
+        if (empty($tracks)) {
+            Logger::info("parseTracksFromHtml - Aucun élément DOM trouvé, utilisation du store JS embarqué");
+            $tracks = $this->buildTracksFromStore($html);
+            Logger::info("parseTracksFromHtml - Pistes extraites du store JS: " . count($tracks));
+        }
+
         Logger::info("parseTracksFromHtml - Fin: " . count($tracks) . " pistes extraites");
         return $tracks;
     }
@@ -280,9 +288,123 @@ curl_setopt($ch, CURLOPT_COOKIEFILE, $cookieFile);
             }
         }
 
+        // Nouveau format audio.com : les compteurs sont aussi disponibles
+        // dans le store JS embarqué (<div class="js-store" data-content="...">)
+        $storeCounts = $this->extractCountsFromStore($html);
+        foreach ($storeCounts as $audioId => $storeCount) {
+            // Ne pas écraser un count déjà extrait du JSON échappé (ancien format)
+            if (!isset($counts[$audioId])) {
+                $counts[$audioId] = $storeCount;
+            }
+        }
+
         return $counts;
     }
     
+    /**
+     * Extrait les items de pistes depuis le store JS embarqué dans le HTML
+     * Nouveau format audio.com : <div class="js-store" data-content="{...}"> contient
+     * un store JSON avec screen.data.audio.items[] (id, title, slug, stats.plays_count, stats.likes_count...)
+     * @param string $html Contenu HTML
+     * @return array Tableau des items bruts du store
+     */
+    private function extractStoreItems($html) {
+        $items = array();
+
+        if (!preg_match('/data-content="([^"]*?)"/s', $html, $matches)) {
+            return $items;
+        }
+
+        $decoded = html_entity_decode($matches[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $data = json_decode($decoded, true);
+
+        if (!is_array($data)
+            || !isset($data['screen']['data']['audio']['items'])
+            || !is_array($data['screen']['data']['audio']['items'])) {
+            return $items;
+        }
+
+        return $data['screen']['data']['audio']['items'];
+    }
+
+    /**
+     * Extrait les playsCount et likesCount depuis le store JS embarqué
+     * @param string $html Contenu HTML
+     * @return array Tableau associatif [audio_id => ['plays_count' => X, 'likes_count' => Y]]
+     */
+    private function extractCountsFromStore($html) {
+        $counts = array();
+
+        foreach ($this->extractStoreItems($html) as $item) {
+            if (!isset($item['id'])) {
+                continue;
+            }
+
+            $stats = (isset($item['stats']) && is_array($item['stats'])) ? $item['stats'] : array();
+
+            if (!isset($counts[$item['id']])) {
+                $counts[$item['id']] = array(
+                    'plays_count' => intval(isset($stats['plays_count']) ? $stats['plays_count'] : 0),
+                    'likes_count' => intval(isset($stats['likes_count']) ? $stats['likes_count'] : 0),
+                );
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Construit la liste des pistes depuis le store JS embarqué
+     * Utilisé quand le HTML ne contient plus d'éléments audio-card dans le DOM visible
+     * @param string $html Contenu HTML
+     * @return array Tableau des pistes extraites
+     */
+    private function buildTracksFromStore($html) {
+        $tracks = array();
+
+        foreach ($this->extractStoreItems($html) as $item) {
+            $audioId = isset($item['id']) ? $item['id'] : '';
+            if (empty($audioId)) {
+                continue;
+            }
+
+            $title = $this->normalizeTitle(trim(isset($item['title']) ? $item['title'] : ''));
+            if (empty($title)) {
+                continue;
+            }
+
+            $slug = !empty($item['slug']) ? $item['slug'] : 'audio/' . $audioId;
+            $stats = (isset($item['stats']) && is_array($item['stats'])) ? $item['stats'] : array();
+
+            $tracks[] = array(
+                'audio_id' => $audioId,
+                'track_url' => AUDIO_BASE_URL . AUDIO_PROFILE . '/' . $slug,
+                'title' => $title,
+                'image_url' => !empty($item['image']) ? $item['image'] : '',
+                'listen_count' => intval(isset($stats['plays_count']) ? $stats['plays_count'] : 0),
+                'likes_count' => intval(isset($stats['likes_count']) ? $stats['likes_count'] : 0),
+            );
+        }
+
+        return $tracks;
+    }
+
+    /**
+     * Normalise un titre en Unicode NFC (les titres peuvent arriver en NFD depuis le HTML)
+     * @param string $title Titre à normaliser
+     * @return string Titre normalisé
+     */
+    private function normalizeTitle($title) {
+        if (function_exists('normalizer_normalize')) {
+            $normalized = normalizer_normalize($title, Normalizer::NFC);
+            if ($normalized !== false) {
+                return $normalized;
+            }
+        }
+
+        return $title;
+    }
+
     /**
      * Convertit une chaîne de caractères représentant un nombre d'écoutes en entier
      * Exemples: "120" -> 120, "1.2k" -> 1200, "15.8k" -> 15800, "2M" -> 2000000
