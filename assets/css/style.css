@@ -877,7 +877,6 @@ main {
 .scroll-btn:hover {
     background: #667eea;
     opacity: 1;
-    transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
 }
 
@@ -889,7 +888,6 @@ main {
 .scroll-btn-top {
     opacity: 0;
     visibility: hidden;
-    transform: translateY(10px);
 }
 
 .scroll-btn-top.visible {
