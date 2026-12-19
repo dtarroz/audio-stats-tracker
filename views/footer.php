@@ -50,6 +50,16 @@
             <p>&copy; <?php echo date('Y'); ?> <?php echo APP_NAME; ?> - Suivi des statistiques Audio.com</p>
         </div>
     </footer>
+
+    <!-- Boutons discrets de navigation (bas à droite) -->
+    <div class="scroll-buttons" aria-label="Navigation rapide">
+        <button id="scrollTopBtn" class="scroll-btn scroll-btn-top" title="Remonter en haut de la page" aria-label="Remonter en haut de la page">
+            ↑
+        </button>
+        <button id="scrollSearchBtn" class="scroll-btn scroll-btn-search" title="Aller à la zone de recherche" aria-label="Aller à la zone de recherche">
+            🔍
+        </button>
+    </div>
     
     <script src="assets/js/app.js?v=<?php echo APP_VERSION; ?>"></script>
 </body>

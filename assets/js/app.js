@@ -19,6 +19,7 @@ var app = {
 document.addEventListener('DOMContentLoaded', function() {
     initSyncButton();
     initFilters();
+    initScrollButtons();
     loadTracks();
     loadTopProgressions(15);
 });
@@ -207,6 +208,44 @@ function initFilters() {
             loadTracks();
         });
     }
+}
+
+/**
+ * Initialise les boutons discrets de navigation (remonter en haut / recherche)
+ */
+function initScrollButtons() {
+    var scrollTopBtn = document.getElementById('scrollTopBtn');
+    var scrollSearchBtn = document.getElementById('scrollSearchBtn');
+    var searchInput = document.getElementById('searchInput');
+
+    if (!scrollTopBtn || !scrollSearchBtn) return;
+
+    // Remonter tout en haut de la page
+    scrollTopBtn.addEventListener('click', function() {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    // Scroller vers la zone de recherche
+    scrollSearchBtn.addEventListener('click', function() {
+        if (searchInput) {
+            searchInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    });
+
+    // Afficher/masquer le bouton "remonter" selon la position de scroll
+    function toggleScrollTopBtn() {
+        if (window.pageYOffset > 300) {
+            scrollTopBtn.classList.add('visible');
+        } else {
+            scrollTopBtn.classList.remove('visible');
+        }
+    }
+
+    window.addEventListener('scroll', toggleScrollTopBtn);
+    // État initial
+    toggleScrollTopBtn();
 }
 
 /**
